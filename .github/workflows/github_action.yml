@@ -20,6 +20,7 @@ jobs:
       BLOCK: ${{ vars.BLOCK }}
       REDIRECT: ${{ vars.REDIRECT }}
       EXCLUDE_REDIRECT: ${{ vars.EXCLUDE_REDIRECT }}
+      REDIRECT_FULL_SYNC: ${{ vars.REDIRECT_FULL_SYNC }}
       DONOR_DNS: ${{ vars.DONOR_DNS }}
 
       CLIENT_ID: ${{ secrets.CLIENT_ID }}
