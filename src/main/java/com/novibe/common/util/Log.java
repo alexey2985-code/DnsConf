@@ -26,7 +26,7 @@ public class Log {
      */
     public static void warning(String msg) {
         fail(msg);
-        if (nonNull(System.getenv("GITHUB_ACTIONS"))) {
+        if (nonNull(System.getenv("GITHUB_ACTIONS")) && !Boolean.getBoolean("dnsconf.noWorkflowAnnotations")) {
             IO.println("::warning::" + msg);
         }
     }

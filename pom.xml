@@ -100,6 +100,10 @@
                 <version>${maven-surefire-plugin.version}</version>
                 <configuration>
                     <argLine>--enable-preview -javaagent:${org.mockito:mockito-core:jar}</argLine>
+                    <systemPropertyVariables>
+                        <!-- test logs must not turn into workflow annotations of the build step -->
+                        <dnsconf.noWorkflowAnnotations>true</dnsconf.noWorkflowAnnotations>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
             <plugin>
