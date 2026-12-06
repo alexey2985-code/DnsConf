@@ -225,6 +225,9 @@ For `REDIRECT`:
 + Existing domain will be updated if redirect IP has changed
 + If new domains are provided, they will be added
 + The rest redirect settings are kept untouched
++ NextDNS keeps at most **500 rewrites** per profile
+  ([API docs](https://docs.nextdns.io/api-reference/profiles/rewrites)). If the `REDIRECT` list does not fit, the script
+  saves as many rewrites as the profile accepts, reports how many were skipped and finishes successfully
 
 For `BLOCK`:
 

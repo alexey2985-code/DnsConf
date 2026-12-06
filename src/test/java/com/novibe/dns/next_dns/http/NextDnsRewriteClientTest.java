@@ -2,6 +2,7 @@ package com.novibe.dns.next_dns.http;
 
 import com.google.gson.Gson;
 import com.novibe.common.base_structures.DnsProfile;
+import com.novibe.common.exception.DnsHttpError;
 import com.novibe.common.exception.ProfileSetupException;
 import com.novibe.dns.next_dns.http.dto.request.CreateRewriteDto;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,9 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class NextDnsRewriteClientTest {
 
+    private static final String LIMIT_EXCEEDED_BODY =
+            "{\"errors\":[{\"code\":\"listLimitExceeded\",\"list\":\"rewrites\",\"limit\":500}]}";
+
     @Mock
     private HttpClient httpClient;
 
@@ -50,11 +54,37 @@ class NextDnsRewriteClientTest {
     void sendsRequestPerRewrite() throws IOException, InterruptedException {
         doReturn(response(200, "{}")).when(httpClient).send(any(), any());
 
-        nextDnsRewriteClient.saveRewrites(List.of(
+        int saved = nextDnsRewriteClient.saveRewrites(List.of(
                 new CreateRewriteDto("chatgpt.com", "1.2.3.4"),
                 new CreateRewriteDto("openai.com", "1.2.3.4")));
 
+        assertEquals(2, saved);
         verify(httpClient, times(2)).send(any(), any());
+    }
+
+    @Test
+    void stopsSavingWhenRewriteLimitIsReached() throws IOException, InterruptedException {
+        doReturn(response(200, "{}"), response(400, LIMIT_EXCEEDED_BODY))
+                .when(httpClient).send(any(), any());
+
+        int saved = nextDnsRewriteClient.saveRewrites(List.of(
+                new CreateRewriteDto("chatgpt.com", "1.2.3.4"),
+                new CreateRewriteDto("openai.com", "1.2.3.4"),
+                new CreateRewriteDto("anthropic.com", "1.2.3.4")));
+
+        assertEquals(1, saved);
+        verify(httpClient, times(2)).send(any(), any());
+    }
+
+    @Test
+    void failsOnClientErrorsOtherThanRewriteLimit() throws IOException, InterruptedException {
+        doReturn(response(400, "{\"errors\":[{\"code\":\"invalidParameter\"}]}"))
+                .when(httpClient).send(any(), any());
+
+        assertThrows(DnsHttpError.class, () -> nextDnsRewriteClient.saveRewrites(List.of(
+                new CreateRewriteDto("chatgpt.com", "1.2.3.4"))));
+
+        verify(httpClient, times(1)).send(any(), any());
     }
 
     @Test

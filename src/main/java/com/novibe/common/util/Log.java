@@ -1,5 +1,7 @@
 package com.novibe.common.util;
 
+import static java.util.Objects.nonNull;
+
 public class Log {
 
     public static void global(String msg) {
@@ -16,6 +18,17 @@ public class Log {
 
     public static void fail(String msg) {
         IO.println("\n" + Color.YELLOW_BOLD + "!!!" + Color.RED + " " + msg + Color.RESET);
+    }
+
+    /**
+     * Reports a problem that must not fail the run, e.g. a partially applied profile.
+     * In GitHub Actions it also shows up as a workflow annotation.
+     */
+    public static void warning(String msg) {
+        fail(msg);
+        if (nonNull(System.getenv("GITHUB_ACTIONS"))) {
+            IO.println("::warning::" + msg);
+        }
     }
 
     public static void common(String msg) {

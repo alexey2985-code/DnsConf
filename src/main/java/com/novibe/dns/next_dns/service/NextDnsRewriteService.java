@@ -70,7 +70,13 @@ public class NextDnsRewriteService {
 
     public void saveRewrites(List<CreateRewriteDto> createRewriteDtos) {
         Log.io("Saving %s new rewrites to NextDNS...".formatted(createRewriteDtos.size()));
-        nextDnsRewriteClient.saveRewrites(createRewriteDtos);
+        int saved = nextDnsRewriteClient.saveRewrites(createRewriteDtos);
+        int skipped = createRewriteDtos.size() - saved;
+        if (skipped > 0) {
+            Log.warning(("NextDNS keeps at most 500 rewrites per profile: %s of %s were saved, %s were skipped. "
+                    + "Remove domains from REDIRECT or add them to EXCLUDE_REDIRECT to fit the limit.")
+                    .formatted(saved, createRewriteDtos.size(), skipped));
+        }
     }
 
     public void removeAll() {
