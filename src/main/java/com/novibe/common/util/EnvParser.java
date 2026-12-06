@@ -24,6 +24,10 @@ public class EnvParser {
         return parsed;
     }
 
+    public static boolean isTrue(String envValue) {
+        return !isNull(envValue) && List.of("true", "yes", "1").contains(envValue.strip().toLowerCase());
+    }
+
     public static List<DnsProfile> parseProfiles() {
         List<String> dnsList = parse(EnvironmentVariables.DNS);
         List<String> clientIdList = parse(EnvironmentVariables.CLIENT_ID);

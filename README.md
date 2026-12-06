@@ -151,6 +151,19 @@ These domains and their subdomains:
 
 ---
 
+## Keep redirects in sync with the list (optional)
+
+NextDNS keeps at most **500 rewrites** per profile, and a rewrite of a domain that is no longer listed anywhere
+takes its slot forever. Set the **environment variable** `REDIRECT_FULL_SYNC` to `true` to free such slots:
+
+- rewrites of domains that are absent from both `REDIRECT` and `EXCLUDE_REDIRECT` are deleted;
+- rewrites of domains that are in `REDIRECT` are updated and saved as usual.
+
+Leave the variable empty to keep the default behaviour: rewrites that `REDIRECT` does not mention stay untouched,
+e.g. the ones added manually at the provider dashboard.
+
+---
+
 ## Set up a DNS donor
 
 If IP addresses of domains are outdated, they can be updated via "donor" DNS. You need:

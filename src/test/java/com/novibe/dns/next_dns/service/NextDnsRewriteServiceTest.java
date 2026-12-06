@@ -1,6 +1,7 @@
 package com.novibe.dns.next_dns.service;
 
 import com.novibe.common.base_structures.BypassRoute;
+import com.novibe.common.data_sources.RedirectSyncSettingsLoader;
 import com.novibe.common.exception.ProfileSetupException;
 import com.novibe.common.service.ExcludeRedirectCheckService;
 import com.novibe.dns.next_dns.http.NextDnsRewriteClient;
@@ -37,6 +38,9 @@ class NextDnsRewriteServiceTest {
 
     @Mock
     private ExcludeRedirectCheckService excludeRedirectCheckService;
+
+    @Mock
+    private RedirectSyncSettingsLoader redirectSyncSettingsLoader;
 
     @InjectMocks
     private NextDnsRewriteService nextDnsRewriteService;
@@ -116,12 +120,39 @@ class NextDnsRewriteServiceTest {
     void removesExcludedRewritesToFreeTheSpace() {
         when(excludeRedirectCheckService.shouldExclude("skipped.com")).thenReturn(true);
         when(nextDnsRewriteClient.fetchRewrites()).thenReturn(profileOf(499, new RewriteDto("skipped-id", "skipped.com", "1.1.1.1")));
+        when(nextDnsRewriteClient.deleteRewritesByIds(List.of("skipped-id"))).thenReturn(1);
 
         Map<String, CreateRewriteDto> requests = requests(1, new CreateRewriteDto("skipped.com", "9.9.9.9"));
         List<CreateRewriteDto> toSave = nextDnsRewriteService.cleanupOutdatedAndExcluded(requests);
 
         assertEquals(List.of("domain0.com"), toSave.stream().map(CreateRewriteDto::name).toList());
         verify(nextDnsRewriteClient).deleteRewritesByIds(List.of("skipped-id"));
+    }
+
+    @Test
+    void removesRewritesThatAreNotListedInRedirectWhenFullSyncIsEnabled() {
+        when(redirectSyncSettingsLoader.isFullSyncEnabled()).thenReturn(true);
+        List<RewriteDto> existing = List.of(
+                new RewriteDto("stale-1", "old.com", "1.1.1.1"),
+                new RewriteDto("stale-2", "gone.com", "1.1.1.1"));
+        when(nextDnsRewriteClient.fetchRewrites()).thenReturn(existing);
+        when(nextDnsRewriteClient.deleteRewritesByIds(List.of("stale-1", "stale-2"))).thenReturn(2);
+
+        Map<String, CreateRewriteDto> requests = requests(2);
+        List<CreateRewriteDto> toSave = nextDnsRewriteService.cleanupOutdatedAndExcluded(requests);
+
+        assertEquals(2, toSave.size());
+        verify(nextDnsRewriteClient).deleteRewritesByIds(List.of("stale-1", "stale-2"));
+    }
+
+    @Test
+    void keepsRewritesThatAreNotListedInRedirectWhenFullSyncIsDisabled() {
+        when(nextDnsRewriteClient.fetchRewrites()).thenReturn(List.of(new RewriteDto("manual-id", "old.com", "1.1.1.1")));
+
+        Map<String, CreateRewriteDto> requests = requests(1);
+        nextDnsRewriteService.cleanupOutdatedAndExcluded(requests);
+
+        verify(nextDnsRewriteClient, never()).deleteRewritesByIds(anyList());
     }
 
     private static Map<String, CreateRewriteDto> requests(int newDomains, CreateRewriteDto... extra) {

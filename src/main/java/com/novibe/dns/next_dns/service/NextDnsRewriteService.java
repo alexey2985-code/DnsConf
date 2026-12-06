@@ -1,6 +1,7 @@
 package com.novibe.dns.next_dns.service;
 
 import com.novibe.common.base_structures.BypassRoute;
+import com.novibe.common.data_sources.RedirectSyncSettingsLoader;
 import com.novibe.common.exception.ProfileSetupException;
 import com.novibe.common.service.ExcludeRedirectCheckService;
 import com.novibe.common.util.Log;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static java.util.Objects.isNull;
 import static java.util.Objects.nonNull;
 
 @Service
@@ -29,6 +31,7 @@ public class NextDnsRewriteService {
 
     private final NextDnsRewriteClient nextDnsRewriteClient;
     private final ExcludeRedirectCheckService excludeRedirectCheckService;
+    private final RedirectSyncSettingsLoader redirectSyncSettingsLoader;
 
     public Map<String, CreateRewriteDto> buildNewRewrites(List<BypassRoute> overrides) {
         List<BypassRoute> ordered = overrides.stream()
@@ -45,8 +48,11 @@ public class NextDnsRewriteService {
      */
     public List<CreateRewriteDto> cleanupOutdatedAndExcluded(Map<String, CreateRewriteDto> newRewriteRequests) {
         List<RewriteDto> existingRewrites = getExistingRewrites();
+        boolean fullSync = redirectSyncSettingsLoader.isFullSyncEnabled();
+
         Map<String, List<String>> outdatedIdsByDomain = new HashMap<>();
         List<String> excludedIds = new ArrayList<>();
+        List<String> unlistedIds = new ArrayList<>();
 
         for (RewriteDto existingRewrite : existingRewrites) {
             String domain = existingRewrite.name();
@@ -56,6 +62,13 @@ public class NextDnsRewriteService {
                 continue;
             }
             CreateRewriteDto request = newRewriteRequests.get(domain);
+            if (isNull(request)) {
+                // the domain is not redirected anymore, so the rule either frees the space or stays as a manual setting
+                if (fullSync) {
+                    unlistedIds.add(existingRewrite.id());
+                }
+                continue;
+            }
             if (nonNull(request) && !request.content().equals(existingRewrite.content())) {
                 outdatedIdsByDomain.computeIfAbsent(domain, ignored -> new ArrayList<>()).add(existingRewrite.id());
             } else {
@@ -65,8 +78,9 @@ public class NextDnsRewriteService {
         }
         newRewriteRequests.keySet().removeIf(excludeRedirectCheckService::shouldExclude);
 
-        int usedSlots = existingRewrites.size() - excludedIds.size();
-        deleteExcluded(usedSlots, excludedIds);
+        delete(excludedIds, "excluded");
+        delete(unlistedIds, "unused");
+        int usedSlots = existingRewrites.size() - excludedIds.size() - unlistedIds.size();
         return keepRewritesThatFitIntoProfile(usedSlots, outdatedIdsByDomain, newRewriteRequests);
     }
 
@@ -93,15 +107,7 @@ public class NextDnsRewriteService {
         }
 
         List<String> outdatedIds = outdatedIdsByDomain.values().stream().flatMap(List::stream).toList();
-        if (!outdatedIds.isEmpty()) {
-            Log.io("Removing %s outdated rewrites from NextDNS".formatted(outdatedIds.size()));
-            int removed = nextDnsRewriteClient.deleteRewritesByIds(outdatedIds);
-            if (removed < outdatedIds.size()) {
-                throw new ProfileSetupException(("NextDNS removed only %s of %s outdated rewrites, so the profile was left as is. "
-                        + "Remove domains from REDIRECT or add them to EXCLUDE_REDIRECT to fit the limit.")
-                        .formatted(removed, outdatedIds.size()));
-            }
-        }
+        delete(outdatedIds, "outdated");
 
         int room = REWRITE_LIMIT - usedSlots;
         List<String> skippedDomains = newDomains.size() > room ? newDomains.subList(room, newDomains.size()) : List.<String>of();
@@ -115,16 +121,16 @@ public class NextDnsRewriteService {
         return List.copyOf(newRewriteRequests.values());
     }
 
-    private void deleteExcluded(int usedSlots, List<String> excludedIds) {
-        if (excludedIds.isEmpty()) {
+    private void delete(List<String> ids, String description) {
+        if (ids.isEmpty()) {
             return;
         }
-        Log.io("Removing %s excluded rewrites from NextDNS".formatted(excludedIds.size()));
-        int removed = nextDnsRewriteClient.deleteRewritesByIds(excludedIds);
-        if (removed < excludedIds.size() && usedSlots > REWRITE_LIMIT) {
-            throw new ProfileSetupException(("NextDNS removed only %s of %s excluded rewrites: the profile already holds more "
-                    + "rewrites than it accepts, so no rewrite can be saved. Remove domains from REDIRECT or add them to "
-                    + "EXCLUDE_REDIRECT to fit the limit.").formatted(removed, excludedIds.size()));
+        Log.io("Removing %s %s rewrites from NextDNS".formatted(ids.size(), description));
+        int removed = nextDnsRewriteClient.deleteRewritesByIds(ids);
+        if (removed < ids.size()) {
+            throw new ProfileSetupException(("NextDNS removed only %s of %s %s rewrites, so the profile was left as is. "
+                    + "Make sure that the API key can manage rewrites of the profile.")
+                    .formatted(removed, ids.size(), description));
         }
     }
 
