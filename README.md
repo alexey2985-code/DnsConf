@@ -226,8 +226,10 @@ For `REDIRECT`:
 + If new domains are provided, they will be added
 + The rest redirect settings are kept untouched
 + NextDNS keeps at most **500 rewrites** per profile
-  ([API docs](https://docs.nextdns.io/api-reference/profiles/rewrites)). If the `REDIRECT` list does not fit, the script
-  saves as many rewrites as the profile accepts, reports how many were skipped and finishes successfully
+  ([API docs](https://docs.nextdns.io/api-reference/profiles/rewrites)). Outdated rewrites are removed before the new
+  ones are saved, so changed IPs are applied, and domains listed in `EXCLUDE_REDIRECT` free the space they took. When
+  the profile still has no room, the new domains that do not fit are skipped: their old rewrites are kept and the run
+  summary lists them, while the run itself finishes successfully
 
 For `BLOCK`:
 

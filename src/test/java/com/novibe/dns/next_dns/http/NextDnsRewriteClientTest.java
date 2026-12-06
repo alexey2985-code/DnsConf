@@ -23,13 +23,13 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class NextDnsRewriteClientTest {
@@ -110,6 +110,14 @@ class NextDnsRewriteClientTest {
     }
 
     @Test
+    void stopsRemovalWhenRewriteLimitIsReached() throws IOException, InterruptedException {
+        doReturn(response(400, LIMIT_EXCEEDED_BODY)).when(httpClient).send(any(), any());
+
+        assertEquals(0, nextDnsRewriteClient.deleteRewritesByIds(List.of("first", "second")));
+        verify(httpClient, times(1)).send(any(), any());
+    }
+
+    @Test
     void retriesRateLimitedRequest() throws IOException, InterruptedException {
         doReturn(Duration.ZERO).when(nextDnsRewriteClient).retryDelay();
         doReturn(response(429, "Rate exceeded"), response(200, "{\"data\":[]}"))
@@ -117,6 +125,13 @@ class NextDnsRewriteClientTest {
 
         assertEquals(List.of(), nextDnsRewriteClient.fetchRewrites());
         verify(httpClient, times(2)).send(any(), any());
+    }
+
+    @Test
+    void readsEmptyRewriteListAsNoRewrites() throws IOException, InterruptedException {
+        doReturn(response(200, "{\"data\":null}")).when(httpClient).send(any(), any());
+
+        assertEquals(List.of(), nextDnsRewriteClient.fetchRewrites());
     }
 
     private HttpResponse<String> response(int statusCode, String body) {

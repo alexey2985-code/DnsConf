@@ -14,18 +14,18 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
+import static java.util.Objects.nonNull;
 import static java.util.Optional.ofNullable;
 
 @Service
 @RequiredArgsConstructor
 public class NextDnsRewriteClient extends AbstractNextDnsApiClient {
 
-    private static final int CLIENT_ERROR = 400;
     private static final String REWRITE_LIMIT_ERROR = "listLimitExceeded";
 
     public List<RewriteDto> fetchRewrites() {
-        return get(path(), MultiRewriteResponse.class)
-                .getData();
+        List<RewriteDto> rewrites = get(path(), MultiRewriteResponse.class).getData();
+        return nonNull(rewrites) ? rewrites : List.of();
     }
 
     /**
@@ -45,22 +45,44 @@ public class NextDnsRewriteClient extends AbstractNextDnsApiClient {
                 }
                 throw dnsHttpError;
             }
-            if (ofNullable(response).map(NextDnsResponse::getErrors).isPresent()) {
-                throw new ProfileSetupException("Failed request %s of %s: %s"
-                        .formatted(i + 1, rewriteDtos.size(), response.getErrors()));
-            }
+            checkResponse(response, i + 1, rewriteDtos.size());
             Log.progress("Current success progress: " + (i + 1) + "/" + rewriteDtos.size());
         }
         Log.common("\nCompleted");
         return rewriteDtos.size();
     }
 
-    public void deleteRewritesByIds(List<String> ids) {
-        callApiForEach(ids, this::deleteRewriteById);
+    /** @return amount of removed rewrites */
+    public int deleteRewritesByIds(List<String> ids) {
+        int removed = 0;
+        for (int i = 0; i < ids.size(); i++) {
+            SingleRewriteResponse response;
+            try {
+                response = deleteRewriteById(ids.get(i));
+            } catch (DnsHttpError dnsHttpError) {
+                if (isRewriteLimitExceeded(dnsHttpError)) {
+                    Log.common("\nRewrite limit reached");
+                    return removed;
+                }
+                throw dnsHttpError;
+            }
+            checkResponse(response, i + 1, ids.size());
+            Log.progress("Current removal progress: " + (i + 1) + "/" + ids.size());
+            removed++;
+        }
+        Log.common("\nCompleted");
+        return removed;
     }
 
     private static boolean isRewriteLimitExceeded(DnsHttpError dnsHttpError) {
-        return dnsHttpError.getCode() == CLIENT_ERROR && dnsHttpError.getReason().contains(REWRITE_LIMIT_ERROR);
+        return dnsHttpError.isClientError() && dnsHttpError.getReason().contains(REWRITE_LIMIT_ERROR);
+    }
+
+    private static void checkResponse(@Nullable NextDnsResponse<?> response, int position, int total) {
+        if (ofNullable(response).map(NextDnsResponse::getErrors).isPresent()) {
+            throw new ProfileSetupException("Failed request %s of %s: %s"
+                    .formatted(position, total, response.getErrors()));
+        }
     }
 
     private SingleRewriteResponse saveRewrite(CreateRewriteDto rewriteDto) {

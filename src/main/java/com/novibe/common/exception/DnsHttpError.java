@@ -28,6 +28,10 @@ public class DnsHttpError extends ProfileSetupException {
         this.requestPayload = requestPayload;
     }
 
+    public boolean isClientError() {
+        return code >= 400 && code < 500;
+    }
+
     private static String messageBuilder(String requestMethod, String requestUrl, String requestPayload,
                                          int statusCode, String responsePayload) {
         return "Failed request on %s %s with payload:\n%s\nCode: %s, reason:\n%s".formatted(
